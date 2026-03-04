@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CUSTOMER
+  DRIVER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  name          String
+  email         String    @unique
+  phone         String    @unique
+  password_hash String
+  role          Role      @default(CUSTOMER)
+  status        UserStatus @default(ACTIVE)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  driver        Driver?
+  customer_bookings Booking[] @relation("CustomerBookings")
+}
+
+enum DriverStatus {
+  ONLINE
+  OFFLINE
+  ON_TRIP
+}
+
+model Driver {
+  id            String    @id @default(uuid())
+  user_id       String    @unique
+  vehicle_type  String
+  license_no    String
+  plate_no      String
+  status        DriverStatus @default(OFFLINE)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  user          User      @relation(fields: [user_id], references: [id])
+  bookings      Booking[] @relation("DriverBookings")
+  invoices      Invoice[]
+  location      DriverLocation?
+}
+
+model Route {
+  id            String    @id @default(uuid())
+  name          String
+  origin        String
+  destination   String
+  distance_km   Float
+  price         Decimal   @db.Decimal(10, 2)
+  vehicle_type  String
+  is_active     Boolean   @default(true)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  bookings      Booking[]
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+}
+
+model Booking {
+  id              String        @id @default(uuid())
+  customer_id     String
+  driver_id       String?
+  route_id        String
+  pickup_time     DateTime
+  status          BookingStatus @default(PENDING)
+  passengers      Int
+  total_price     Decimal       @db.Decimal(10, 2)
+  payment_status  PaymentStatus @default(PENDING)
+  booking_ref     String        @unique
+  created_at      DateTime      @default(now())
+  updated_at      DateTime      @updatedAt
+
+  customer        User          @relation("CustomerBookings", fields: [customer_id], references: [id])
+  driver          Driver?       @relation("DriverBookings", fields: [driver_id], references: [id])
+  route           Route         @relation(fields: [route_id], references: [id])
+  payment         Payment?
+  cancellation    Cancellation?
+  invoice         Invoice?
+}
+
+model Payment {
+  id                String    @id @default(uuid())
+  booking_id        String    @unique
+  stripe_intent_id  String?
+  amount            Decimal   @db.Decimal(10, 2)
+  currency          String    @default("GBP")
+  status            String
+  refund_id         String?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  booking           Booking   @relation(fields: [booking_id], references: [id])
+}
+
+enum InvoiceType {
+  WEEKLY
+  MONTHLY
+}
+
+model Invoice {
+  id              String      @id @default(uuid())
+  invoice_number  String      @unique
+  booking_id      String      @unique
+  driver_id       String
+  period_start    DateTime?
+  period_end      DateTime?
+  type            InvoiceType?
+  total_amount    Decimal     @db.Decimal(10, 2)
+  pdf_url         String?
+  created_at      DateTime    @default(now())
+  updated_at      DateTime    @updatedAt
+
+  booking         Booking     @relation(fields: [booking_id], references: [id])
+  driver          Driver      @relation(fields: [driver_id], references: [id])
+}
+
+model Cancellation {
+  id            String    @id @default(uuid())
+  booking_id    String    @unique
+  reason        String?
+  cancelled_by  String
+  refund_amount Decimal   @db.Decimal(10, 2)
+  cancelled_at  DateTime  @default(now())
+
+  booking       Booking   @relation(fields: [booking_id], references: [id])
+}
+
+model DriverLocation {
+  id          String   @id @default(uuid())
+  driver_id   String   @unique
+  lat         Float
+  lng         Float
+  updated_at  DateTime @updatedAt
+
+  driver      Driver   @relation(fields: [driver_id], references: [id])
+}
